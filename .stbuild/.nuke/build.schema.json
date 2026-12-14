@@ -27,8 +27,7 @@
         "Clean",
         "CleanAll",
         "Compile",
-        "Pack",
-        "Push"
+        "Pack"
       ]
     },
     "Verbosity": {

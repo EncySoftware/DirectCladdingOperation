@@ -198,16 +198,4 @@ public class Build : NukeBuild
                 Logger.head($"Created dext file: {dextPath}");
             }
         });
-    
-    
-    /// <summary>
-    /// Push packages to the NuGet feed
-    /// </summary>
-    // ReSharper disable once UnusedMember.Local
-    private Target Push => _ => _
-        .DependsOn(Compile)
-        .Executes(() =>
-        {
-            _buildSpace?.Projects.Deploy(Variant);
-        });
 }

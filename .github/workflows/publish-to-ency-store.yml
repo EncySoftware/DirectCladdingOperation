@@ -1,0 +1,128 @@
+# Publishes the extension to the ENCY Extension Store:
+#   * push a version tag (v3.0.3), or
+#   * Actions -> publish-to-ency-store -> "Run workflow" on v3/main: the version is the next patch after the latest
+#     tag, never below the one in package.info.json, and the run tags the commit once the store took it.
+#
+# Auth: the repository is the card's trusted publisher, so the run proves itself with its GitHub OIDC token and needs
+# no secret. Only a tag push or a manual run on v3/main publishes: nothing a pull request runs gets the token. Never
+# add a pull_request_target trigger here.
+
+name: publish-to-ency-store
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (leave empty for the next patch after the latest tag)'
+        type: string
+        default: ''
+      dry-run:
+        description: Validate the package on the server but publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write          # tag the commit that a manual run publishes
+  id-token: write          # lets the run prove its identity to the store (OIDC trusted publishing)
+
+env:
+  STORE_API: https://apps.encycam.com/api
+
+jobs:
+  publish:
+    # a manual run publishes only from the release branch; a version tag publishes the commit it points at
+    if: github.event_name == 'push' || github.ref == 'refs/heads/v3/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # tags are needed to work out the next version
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}   # through the environment: an input pasted into the script would run as code
+        run: |
+          set -euo pipefail
+          manifest="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' project/main/package.info.json | head -1)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            v="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${INPUT_VERSION:-}" ]]; then
+            v="${INPUT_VERSION#v}"
+          else
+            last="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)"
+            v="$manifest"
+            if [[ -n "$last" ]]; then
+              IFS=. read -r maj min patch <<< "${last#v}"
+              next="${maj}.${min}.$((${patch%%[!0-9]*} + 1))"
+              v="$({ echo "$manifest"; echo "$next"; } | sort -V | tail -1)"
+            fi
+            echo "latest tag: ${last:-none}, package.info.json: $manifest -> publishing $v"
+          fi
+          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$v' is not a semver version"
+            exit 1
+          fi
+          echo "PKG_VERSION=$v" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Release only: a Debug build reads its smart hints from the source folder.
+      - name: Build
+        id: build
+        shell: bash
+        run: |
+          dotnet build project/main/DirectCladdingOperationExtension.csproj -c Release -p:EncyStoreFolder=true \
+            --source https://api.nuget.org/v3/index.json 2>&1 | tee "$RUNNER_TEMP/build.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Publish to the ENCY store
+        id: publish
+        uses: EncySoftware/publish-extension-action@v1
+        with:
+          folder: out/store
+          version: ${{ env.PKG_VERSION }}
+          summary: Additive cladding toolpaths in ENCY straight from your layer curves, with the processing order and links you choose.
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+          api-base: ${{ env.STORE_API }}
+
+      - name: Tag this commit
+        if: github.event_name == 'workflow_dispatch' && inputs.dry-run != true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git rev-parse "v$PKG_VERSION" >/dev/null 2>&1; then
+            echo "::warning::tag v$PKG_VERSION already exists - left as it is"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$PKG_VERSION" -m "Release v$PKG_VERSION"
+          if ! git push origin "v$PKG_VERSION"; then
+            echo "::error::the store took $PKG_VERSION, but its tag did not reach GitHub: push v$PKG_VERSION by hand, or the next manual run takes the same version"
+            exit 1
+          fi
+
+      - name: Card link
+        shell: bash
+        env:
+          PACKAGE: ${{ steps.publish.outputs.package-id }}
+          VERSION: ${{ steps.publish.outputs.version }}
+          CARD: ${{ steps.publish.outputs.card-url }}
+        run: echo "Published $PACKAGE $VERSION -> $CARD"
+
+      # the publish action reports its own failure; this one is for the steps before it
+      - name: Tell the store this run failed
+        if: failure() && steps.publish.outcome == 'skipped'
+        uses: EncySoftware/publish-extension-action/report@v1
+        with:
+          status: FAILED
+          version: ${{ env.PKG_VERSION }}
+          failed-step: ${{ steps.build.outcome == 'failure' && 'Build' || steps.version.outcome == 'failure' && 'Version' || 'Setup' }}
+          log-file: ${{ runner.temp }}/build.log
+          api-base: ${{ env.STORE_API }}

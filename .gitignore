@@ -400,3 +400,4 @@ FodyWeavers.xsd
 
 .stbuild/.nuke
 .stbuild/temp
+out/

@@ -1,6 +1,6 @@
 {
-    "name": "DirectCladding operation extensions",
-    "description": "Extensions to calculate tool path for DirectCladding",
+    "name": "Direct cladding",
+    "description": "Additive operation that turns curves sliced into layers into a cladding toolpath",
     "module_path": "${extensionJsonFolder}/DirectCladdingOperationExtension.dll",
     "extensions": [
         {

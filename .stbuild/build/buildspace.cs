@@ -104,9 +104,7 @@ internal class BuildSpaceSettings : BuildSpaceSettingsCommon
         {
             new()
             {
-                Url = Environment.GetEnvironmentVariable("NUGET_FEED_URL")
-                      ?? throw new Exception("Environment variable NUGET_FEED_URL is not set"),
-                ApiKey = Environment.GetEnvironmentVariable("NUGET_AUTH_TOKEN") ?? ""
+                Url = "https://api.nuget.org/v3/index.json"
             }
         };
 

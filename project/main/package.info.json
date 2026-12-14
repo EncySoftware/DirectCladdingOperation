@@ -1,0 +1,16 @@
+{
+  "packageId": "EncySoftware.DirectCladdingOperation",
+  "version": "3.0.3",
+  "targetFramework": "net10.0-windows",
+  "sdkVersion": "3.0.14",
+  "description": "Additive operation for ENCY that turns curves sliced into layers into a cladding toolpath, with the processing order and links between curves you choose.",
+  "author": "ENCY",
+  "category": "operation",
+  "tags": "CAM, additive, cladding, ency-extension",
+  "iconPath": "icon.png",
+  "videoUrl": "",
+  "requiresRestart": false,
+  "reservedDomains": [
+    { "domain": "A-06", "entitlement": "ENCY Additive" }
+  ]
+}

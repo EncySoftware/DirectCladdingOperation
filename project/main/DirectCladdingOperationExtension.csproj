@@ -5,37 +5,49 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>ENCY</Authors>
-    <PackageId>EncySoftware.DirectCladdingOperation</PackageId>
-    <PackageTags>ency-extension;operationsolver;CAM;additive;cladding</PackageTags>
-    <Description>Operation for ENCY that calculates a toolpath for additive machining by directly transforming input geometric curves into tool movements at given speeds and with specified linking strategy parameters</Description>
-    <PackageIcon>icon.png</PackageIcon>
-    <PackageProjectUrl>https://github.com/EncySoftware/DirectCladdingOperation</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/EncySoftware/DirectCladdingOperation</RepositoryUrl>
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Description>Additive operation for ENCY that turns curves sliced into layers into a cladding toolpath, with the processing order and links between curves you choose</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The folder the store publishes: exactly what the ENCY extension folder gets, plus the card's readme and docs. -->
+    <StoreDir>$(MSBuildThisFileDirectory)..\..\out\store\</StoreDir>
+    <!-- Pinned exactly: an extension built against a newer SDK than the installed ENCY does not load. -->
+    <CamApiSdkVersion>3.0.14</CamApiSdkVersion>
   </PropertyGroup>
-  
-  <ItemGroup>
-    <PackageReference Include="EncySoftware.CAMAPI.SDK.Net" Version="3.0.14" />
-  </ItemGroup>
 
   <ItemGroup>
-    <None Include="icon.png" Pack="true" PackagePath="\"/>
-    <None Update="DirectCladdingOperation.smarthint" Pack="true" PackagePath="build\">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
-    </None>
-    <None Update="SmartHintImages\*.png" Pack="true" PackagePath="build\">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-    <None Include="DirectCladdingOperation_ExtOp.xml" Pack="true" PackagePath="build\">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Include="DirectCladdingOperationExtension.settings.json" Pack="true" PackagePath="build\">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
+    <PackageReference Include="EncySoftware.CAMAPI.SDK.Net" Version="[$(CamApiSdkVersion)]" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- Files ENCY reads next to the extension dll. -->
+  <ItemGroup>
+    <None Update="DirectCladdingOperationExtension.settings.json" CopyToOutputDirectory="Always" />
+    <None Update="DirectCladdingOperation_ExtOp.xml" CopyToOutputDirectory="Always" />
+    <None Update="DirectCladdingOperation.smarthint" CopyToOutputDirectory="Always" />
+    <None Update="SmartHintImages\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The store folder, built only when EncyStoreFolder=true (commands/store.cmd, the publish workflow). -->
+  <Target Name="StoreFolder" AfterTargets="Build" Condition="'$(EncyStoreFolder)' == 'true'">
+    <PropertyGroup>
+      <StoreInfoText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)package.info.json'))</StoreInfoText>
+      <StoreInfoSdk>$([System.Text.RegularExpressions.Regex]::Match($(StoreInfoText), '"sdkVersion"\s*:\s*"([^"]*)"').Groups[1].Value)</StoreInfoSdk>
+      <StoreInfoTfm>$([System.Text.RegularExpressions.Regex]::Match($(StoreInfoText), '"targetFramework"\s*:\s*"([^"]*)"').Groups[1].Value)</StoreInfoTfm>
+    </PropertyGroup>
+    <Error Condition="'$(StoreInfoSdk)' != '$(CamApiSdkVersion)'" Text="package.info.json names SDK '$(StoreInfoSdk)', the project builds with $(CamApiSdkVersion)" />
+    <Error Condition="'$(StoreInfoTfm)' != '$(TargetFramework)'" Text="package.info.json names target framework '$(StoreInfoTfm)', the project builds $(TargetFramework)" />
+    <ItemGroup>
+      <StoreFile Include="$(OutDir)DirectCladdingOperationExtension.dll;$(OutDir)DirectCladdingOperationExtension.pdb" />
+      <StoreFile Include="$(OutDir)DirectCladdingOperationExtension.settings.json;$(OutDir)DirectCladdingOperation_ExtOp.xml" />
+      <StoreFile Include="$(OutDir)DirectCladdingOperation.smarthint;$(OutDir)icon.png" />
+      <StoreFile Include="package.info.json;readme.md" />
+      <StoreHintImage Include="$(OutDir)SmartHintImages\*.png" />
+      <StoreDocs Include="..\..\docs\**\*.md;..\..\docs\**\*.png;..\..\docs\**\*.jpg" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(StoreFile.Identity)')" Text="The store folder misses %(StoreFile.Identity)" />
+    <Error Condition="'@(StoreHintImage)' == ''" Text="The store folder misses the smart hint pictures in $(OutDir)SmartHintImages" />
+    <RemoveDir Directories="$(StoreDir)" />
+    <Copy SourceFiles="@(StoreFile)" DestinationFolder="$(StoreDir)" />
+    <Copy SourceFiles="@(StoreHintImage)" DestinationFolder="$(StoreDir)SmartHintImages" />
+    <Copy SourceFiles="@(StoreDocs)" DestinationFiles="@(StoreDocs->'$(StoreDir)docs\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
 </Project>
